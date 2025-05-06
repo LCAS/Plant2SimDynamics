@@ -40,11 +40,11 @@ inflorescence_max_n = 8  # Maximun number of reproductive branches (flowers-frui
 
 Do not modify the code after that block. When executing the code, four files will be generated inside a folder with the name assigned in case_name: 
 
-- model name/
-  - model.sdf (plant model)
-  - model.config (model configuration file) 
-  - model_name_gz.world (test world for Gazebo classic) 
-  - model_name_ign.sdf (test world in Gazebo Ignition)
+- **/model name/**
+  - `model.sdf` (plant model)
+  - `model.config` (model configuration file) 
+  - `model_name_gz.world` (test world for Gazebo classic) 
+  - `model_name_ign.sdf` (test world in Gazebo Ignition)
 
 
 
