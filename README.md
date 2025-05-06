@@ -18,7 +18,7 @@ To use the dynamic strawberry plant generation script y and the SDF/WORLD files,
 - Gazebo Sim, version 6.17.0
 - Visual Studio Code
 
-## Random generation script
+## Random Dynamic Strawberry Plant generation
 
 The str_dyn_gen_beta_3.2.0.py file generates an SDF model (a file type specific to the Gazebo environment) of an active strawberry plant with configurable dynamic and morphological properties. Plants are randomly generated based on an initial configuration that can be validated using a dataset and physical validation tests. To run the file correctly open the file in an environment like Visual Studio Code, you need to enter the path of your workspace in the WS_PATH variable.
 
