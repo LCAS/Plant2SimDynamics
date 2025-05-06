@@ -1,4 +1,3 @@
-from scipy.spatial.transform import Rotation as R
 import xml.etree.cElementTree as ET
 from xml.dom import minidom
 import numpy as np
