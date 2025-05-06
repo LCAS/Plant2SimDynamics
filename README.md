@@ -2,7 +2,7 @@
 
 For a plant, create simulation model considering physical dynamics, part of Agri-OpenCore (AOC) project.
 
-![example 3](assets/example_3_1.gif)
+![example plants](assets/example_3_1.gif)
 
 > [!IMPORTANT]
 > This work is not yet finished and is still under development.
@@ -61,11 +61,13 @@ For Gazebo Ignition the commands are as follows (change the necessary parts):
 export IGN_GAZEBO_RESOURCE_PATH="[your_workspace]/str_dyn_gen_3.0.1/models_out${IGN_GAZEBO_RESOURCE_PATH:+:$IGN_GAZEBO_RESOURCE_PATH}"
 ign gazebo [your_workspace]/str_dyn_gen_3.0.1/models_out/model_name/model_name_ign.sdf
 ```
-
+![example sim](assets/world_sim.png)
 
 ## Placing the model in an already created world (only for Gazebo Classic)
 
 If you want to place the plant model in a previously created world file, this can be done using the Gazebo Classic GUI. To do this, add the path of the models_out folder in the Gazebo Insert section, then select the model and place it manually in the world.
+
+![example model](assets/add_model.png)
 
 > [!WARNING]
 > The model may present instability because the assigned configuration still lacks validity and the dynamic parameters have not been measured.
