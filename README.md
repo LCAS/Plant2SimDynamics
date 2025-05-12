@@ -1,6 +1,6 @@
 # Plant2SimDynamics
 
-For a plant, create simulation model considering physical dynamics, part of Agri-OpenCore (AOC) project.
+For a plant, create simulation model considering physical dynamics, part of the Agri-OpenCore (AOC) project.
 
 ![example plants](assets/example_3_1.gif)
 
