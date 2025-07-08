@@ -81,4 +81,32 @@ If you want to place the plant model in a previously created world file, this ca
 > In Gazebo Ignition, auto collisions are disabled by default.
 
 
+# Strawberry harvest plugin (only for Gazebo Classic)
+In the harvest_str_models folder, you will find pre-created models that include the detach_plugin model plugin, which simulates plant harvesting by detaching parts of the reproductive branch under different types of stress.
+
+Each folder includes the SDF model, the .config file, the model's own resources (textures and meshes), and the model's own harvest plugin. This model can be added to a Gazebo Classic world file via URI or by directly pasting the code. To test the plugin, you first need to modify the detach_plugin.cpp file located in the src folder. Adjust the following values ​​if you want to adjust the normal stress limit (tension at the base of the fruit) or the shear stress limit (compression along the stem). You can also adjust the reading time if desired.
+
+
+```python
+double normalStressThreshold = 1.5;
+double shearStressThreshold = 0.7;
+double readInterval = 0.01;
+```
+Once you have saved the changes to the cpp file, you need to copy the plugin. To do this, navigate to the model folder and run the following from the terminal:
+```
+cd detach_plugin
+mkdir build
+cd build
+cmake ..
+make
+```
+If there were no errors, from that same address in the terminal execute the following line:
+```
+export GAZEBO_PLUGIN_PATH=$GAZEBO_PLUGIN_PATH:$(pwd)
+```
+Next, run the .world file where you added the ag06_7_0 model from the same terminal. You can also run the gazebo command and add the model directly through the Gazebo GUI. If you ran it correctly from the terminal, you should see the force values ​​on the joint. To simulate harvesting, try applying a force to the fruit link or one of the branches strong enough to cause it to detach. This can be done to calibrate the force with the value entered in the code.
+
+The models folder will continue to be updated.
+
+- **/ag06_7_0/**(only one branch shows dynamics)
 
