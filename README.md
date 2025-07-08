@@ -106,6 +106,8 @@ export GAZEBO_PLUGIN_PATH=$GAZEBO_PLUGIN_PATH:$(pwd)
 ```
 Next, run the .world file where you added the ag06_7_0 model from the same terminal. You can also run the gazebo command and add the model directly through the Gazebo GUI. If you ran it correctly from the terminal, you should see the force values ​​on the joint. To simulate harvesting, try applying a force to the fruit link or one of the branches strong enough to cause it to detach. This can be done to calibrate the force with the value entered in the code.
 
+![harvest plant](assets/harvest_plant.gif)
+
 The models folder will continue to be updated.
 
 - **/ag06_7_0/**(only one branch shows dynamics)
