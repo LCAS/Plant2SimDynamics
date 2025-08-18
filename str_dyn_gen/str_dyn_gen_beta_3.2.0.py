@@ -11,27 +11,29 @@ GENERATION OF DYNAMICALLY ACTIVE STRAWBERRY PLANTS (in development)
 By: Luis Herrera Ubaldo 
 University of Lincoln
 Universidad Autonoma Chapingo
-'''
 
+Modified by: Abdurrahman Yilmaz
+University of Lincoln (ayilmaz@lincoln.ac.uk)
+'''
 
 # IMPORTANT 
 ################################################################################################
 # Enter the path to your workspace.
-ws_path = '/home/pista/Documentos/LIAT_Main_Project_docs/str_dyn_gen/'
+ws_path = '/home/ayilmaz/ws_aoc_map3r/src/Plant2SimDynamics/str_dyn_gen/'
 # Change the model name. If you don't, the file will be overwritten.
-case_name = 'model_name'
+case_name = 'strawberry_plant_020'
 ################################################################################################
 
 
 
 # ESSENTIAL MORPHOLOGICAL PARAMETERS
 # The following parameters can be modified to observe differences in the model.
-branch_min_n = 25           # Minimum number of branches in the plant
-branch_max_n = 30           # Maximun number of branches in the plant
+branch_min_n = 35           # Minimum number of branches in the plant
+branch_max_n = 40           # Maximun number of branches in the plant
 links_min_n = 2             # Minimum number of links per branch
 links_max_n = 6             # Maximun number of links per branch
-inflorescence_min_n = 5     # Minimum number of reproductive branches (flowers-fruits)
-inflorescence_max_n = 8     # Maximun number of reproductive branches (flowers-fruits)
+inflorescence_min_n = 10     # Minimum number of reproductive branches (flowers-fruits)
+inflorescence_max_n = 15     # Maximun number of reproductive branches (flowers-fruits)
 
 
 
@@ -41,7 +43,7 @@ leaf_min_pitch = 1.2
 leaf_max_pitch = 0.5
 leaf_margin_yaw = 0.2
 leaf_links_open = 4
-crown_setpoint = [0.2, 0.2, 0.4, 0, 0, 0]
+crown_setpoint = [0.0, 0.0, 0.0, 0, 0, 0]
 branch_length = 0.04
 branch_mass = 0.0001
 branch_collision_diameter, branch_visual_diameter = 0.003, 0.003
@@ -83,14 +85,14 @@ def set_link_0():
     inertial_0 = ET.SubElement(link_0, 'inertial')
     ET.SubElement(inertial_0, 'mass').text = '38.4'
     inertia_0 = ET.SubElement(inertial_0, 'inertia')
-    ET.SubElement(inertia_0, 'ixx').text = '1.024'
+    ET.SubElement(inertia_0, 'ixx').text = '10.024'
     ET.SubElement(inertia_0, 'ixy').text = '0'
     ET.SubElement(inertia_0, 'ixz').text = '0'
-    ET.SubElement(inertia_0, 'iyy').text = '1.024'
+    ET.SubElement(inertia_0, 'iyy').text = '10.024'
     ET.SubElement(inertia_0, 'iyz').text = '0'
-    ET.SubElement(inertia_0, 'izz').text = '1.024'
+    ET.SubElement(inertia_0, 'izz').text = '10.024'
     ET.SubElement(inertial_0, 'pose').text = '0 0 0 0 -0 0'
-    ET.SubElement(link_0, 'pose').text = '0.2 0.2 0.2 0 -0 0'
+    ET.SubElement(link_0, 'pose').text = '0.0 0.0 0.0 0 -0 0'
     ET.SubElement(link_0, 'gravity').text = '1'
     ET.SubElement(link_0, 'self_collide').text = '1'
     ET.SubElement(link_0, 'kinematic').text = '0'
@@ -99,7 +101,7 @@ def set_link_0():
     ET.SubElement(visual_0, 'pose').text = '0 0 0 0 -0 0'
     geometry_0 = ET.SubElement(visual_0, 'geometry')
     box_0 = ET.SubElement(geometry_0, 'box')
-    ET.SubElement(box_0, 'size').text = '0.2 0.4 0.4'
+    ET.SubElement(box_0, 'size').text = '0.001 0.001 0.001'
     material_0 = ET.SubElement(visual_0, 'material')
     ET.SubElement(material_0, 'lighting').text = '1'
     script_0 = ET.SubElement(material_0, 'script')
@@ -119,7 +121,7 @@ def set_link_0():
     ET.SubElement(collision_0, 'pose').text = '0 0 0 0 -0 0'
     geometry_col_0 = ET.SubElement(collision_0, 'geometry')
     box_col_0 = ET.SubElement(geometry_col_0, 'box')
-    ET.SubElement(box_col_0, 'size').text = '0.2 0.4 0.4'
+    ET.SubElement(box_col_0, 'size').text = '0.001 0.001 0.001'
     surface_0 = ET.SubElement(collision_0, 'surface')
     friction_0 = ET.SubElement(surface_0, 'friction')
     ode_0 = ET.SubElement(friction_0, 'ode')

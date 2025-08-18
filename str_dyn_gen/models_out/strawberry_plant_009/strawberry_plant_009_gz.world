@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<sdf version="1.7">
+  <world name="strawberry_plant_009_gz">
+    <gravity>0 0 -9.8</gravity>
+    <physics type="ode" name="default_physics">
+        <max_step_size>0.001</max_step_size>
+        <real_time_factor>1</real_time_factor>
+        <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+    <include>
+      <uri>model://ground_plane</uri>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://strawberry_plant_009</uri>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+    <light type="directional" name="sun">
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>1 1 1 1</diffuse>
+      <specular>1 1 1 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0</constant>
+        <linear>0</linear>
+        <quadratic>0</quadratic>
+      </attenuation>
+    </light>
+  <state world_name="strawberry_plant_009_gz">
+    <sim_time>0 0</sim_time>
+    <real_time>0 0</real_time>
+    <wall_time>0 0</wall_time>
+    <iterations>0</iterations>
+    <paused>true</paused>
+  </state>
+  </world>
+</sdf>
