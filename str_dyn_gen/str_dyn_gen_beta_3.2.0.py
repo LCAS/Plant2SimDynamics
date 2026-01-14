@@ -17,9 +17,10 @@ Universidad Autonoma Chapingo
 # IMPORTANT 
 ################################################################################################
 # Enter the path to your workspace.
-ws_path = '/home/pista/Documentos/LIAT_Main_Project_docs/str_dyn_gen/'
+# ws_path = '/home/pista/Documentos/LIAT_Main_Project_docs/str_dyn_gen/'
+ws_path = '/home/ros/aoc_strawberry_scenario_ws/tmp/Plant2SimDynamics/str_dyn_gen'
 # Change the model name. If you don't, the file will be overwritten.
-case_name = 'model_name'
+case_name = 'kevin'
 ################################################################################################
 
 

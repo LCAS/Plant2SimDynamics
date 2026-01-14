@@ -2,7 +2,7 @@
 <sdf version='1.7'>
   <model name='ag06_7_0'>
   <!--Crown-->
-    <link name='link_0'>
+    <!-- <link name='link_0'>
       <inertial>
         <mass>38.4</mass>
         <inertia>
@@ -99,7 +99,7 @@
           </contact>
         </surface>
       </collision>
-    </link>
+    </link> -->
 
 
     <link name="link">
@@ -111,7 +111,7 @@
           <izz>0.000000919</izz>
         </inertia>
       </inertial>
-      <pose>0.19807956 0.20143461 0.40438791 0 0 0</pose>
+      <pose>0.19807956 0.20143461 0.015 0 0 0</pose>
       <collision name="collision">
         <pose>0 0 0.015 0 0 0</pose>
         <self_collide>0</self_collide>

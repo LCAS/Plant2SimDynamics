@@ -12,7 +12,7 @@
 
 namespace gazebo
 {
-  class NormalPlugin : public ModelPlugin
+  class DetachPlugin : public ModelPlugin
   {
   public:
 
@@ -23,6 +23,8 @@ namespace gazebo
 
     void Load(physics::ModelPtr _model, sdf::ElementPtr /*_sdf*/) override
     {
+      printf("[DETATCH PLUGIN] LOAD CALLED");
+
       this->model = _model;
 
       std::string jointName = "1l15_fruit1";
@@ -62,7 +64,7 @@ namespace gazebo
       }
 
       this->updateConnection = event::Events::ConnectWorldUpdateBegin(
-          std::bind(&NormalPlugin::OnUpdate, this));
+          std::bind(&DetachPlugin::OnUpdate, this));
     }
 
     void OnUpdate()
@@ -93,7 +95,7 @@ namespace gazebo
 
           if (magnitud > this->normalStressThreshold)
           {
-            std::cout << "[Plugin] Normal stress exceeded. Joint decoupling.\n";
+            std::cout << "[Detach Plugin] Normal stress exceeded. Joint decoupling.\n";
             this->joint->Detach();
           }
         }
@@ -114,7 +116,7 @@ namespace gazebo
 
           if (magnitude > this->shearStressThreshold)
           {
-            std::cout << "[Plugin] Shear force exceeded in link 1l" << i
+            std::cout << "[Detatch Plugin] Shear force exceeded in link 1l" << i
                       << ". Uncoupling joint 1l" << i << "_" << i + 1 << std::endl;
 
             joint->Detach();
@@ -145,5 +147,5 @@ namespace gazebo
     std::unordered_set<int> desacoplados;
   };
 
-  GZ_REGISTER_MODEL_PLUGIN(NormalPlugin)
+  GZ_REGISTER_MODEL_PLUGIN(DetachPlugin)
 }
