@@ -3,6 +3,9 @@ from xml.dom import minidom
 import numpy as np
 import random
 import os
+import argparse
+from pathlib import Path
+from blender_assets import load_berries
 
 
 '''
@@ -17,9 +20,32 @@ Universidad Autonoma Chapingo
 # IMPORTANT 
 ################################################################################################
 # Enter the path to your workspace.
-ws_path = '/home/pista/Documentos/LIAT_Main_Project_docs/str_dyn_gen/'
+ws_path = os.path.dirname(os.path.abspath(__file__)) + os.sep
 # Change the model name. If you don't, the file will be overwritten.
-case_name = 'model_name'
+case_name = 'plant_test'
+parser = argparse.ArgumentParser(description='Generate a dynamic strawberry plant and Gazebo worlds.')
+parser.add_argument('--name', default=case_name, help='output model name')
+parser.add_argument('--output-dir', type=Path, default=Path(ws_path) / 'models_out',
+                    help='directory containing generated model folders')
+parser.add_argument('--seed', type=int, help='repeatable plant and fruit selection')
+parser.add_argument('--strawberry-source', choices=('auto', 'legacy', 'blender'), default='auto',
+                    help='auto uses the Blender batch when its manifest exists')
+parser.add_argument('--strawberry-dir', type=Path,
+                    default=Path(ws_path).parent / 'str_bl_gen/meshes/strawberry_plant/meshes/strawberries',
+                    help='textured Blender batch for ripe fruit')
+parser.add_argument('--green-strawberry-dir', type=Path,
+                    help='optional separate Blender batch for green fruit')
+args = parser.parse_args()
+if not args.name or Path(args.name).name != args.name or args.name in ('.', '..'):
+    parser.error('--name must be a single directory name')
+if args.strawberry_source == 'legacy' and args.green_strawberry_dir:
+    parser.error('--green-strawberry-dir cannot be used with legacy mode')
+case_name = args.name
+if args.seed is not None:
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+berry_rng = random.Random(args.seed)
+
 ################################################################################################
 
 
@@ -66,8 +92,19 @@ fruit_max_scale_visual, fruit_max_scale_collision = 0.4, 0.4
 ################################################################################################
 
 decimals = 8
-path_sdf = os.path.join(ws_path, 'models_out', case_name)
+path_sdf = os.path.join(str(args.output_dir.resolve()), case_name)
 os.makedirs(path_sdf, exist_ok=True)
+blender_berries = []
+green_blender_berries = []
+try:
+    if args.strawberry_source == 'blender' or (args.strawberry_source == 'auto' and
+                                              (args.strawberry_dir / 'manifest.json').exists()):
+        blender_berries = load_berries(args.strawberry_dir, Path(path_sdf) / 'meshes/blender/ripe')
+    if args.green_strawberry_dir:
+        green_blender_berries = load_berries(args.green_strawberry_dir, Path(path_sdf) / 'meshes/blender/green')
+except (OSError, ValueError, KeyError, TypeError) as exc:
+    parser.error(f'Cannot load Blender strawberries: {exc}')
+
 branch_visual   = os.path.join(ws_path, 'meshes', 'steams', 'steam_3_mesh.dae')
 visual_mesh_2   = os.path.join(ws_path, 'meshes', 'steams', 'steam_0.003_0.02.dae')
 visual_mesh_1   = os.path.join(ws_path, 'meshes', 'steams', 'steam_0.003_0.01.dae')
@@ -1096,6 +1133,16 @@ for e in range(0, len(names_terminal_flower)):
         leaf_visual = fruit_visual
         leaf_mesh_pose = '0 0 -0.01 0 3.141593 0'
 
+    # Blender bodies are Z-up, tip-down, with an arbitrary source origin.
+    # Fit their width to the existing ~0.1 m reference mesh before plant scaling.
+    pool = blender_berries if factor >= 5 else green_blender_berries if factor >= 4 else []
+    if pool:
+        berry = berry_rng.choice(pool)
+        normalized_scale, leaf_mesh_pose = berry.fit(0.1 * scale_visual[0])
+        leaf_visual = str(berry.path)
+        scale_visual = [normalized_scale]
+        scale_collision = [normalized_scale]
+
     terminal = center_sphere(branch_length/2,(terminal_flower[e][0],terminal_flower[e][1],terminal_flower[e][2]),terminal_flower[e][3],terminal_flower[e][4] + 1.570796,terminal_flower[e][5])
 
     pose_leaf = []
@@ -1133,6 +1180,13 @@ for e in range(0, len(names_terminal_flower)):
     ET.SubElement(inertia, 'iyz').text = '0'
     ET.SubElement(inertia, 'izz').text = '1e-08'
     ET.SubElement(inertial, 'pose').text = '0 0 0.02 0 -0 0'
+    if pool:
+        # Approximate the normalized body as an ellipsoid for its inertia.
+        radii = [(berry.high[i] - berry.low[i]) * normalized_scale / 2 for i in range(3)]
+        for tag, a, b in (('ixx', 1, 2), ('iyy', 0, 2), ('izz', 0, 1)):
+            inertia.find(tag).text = str(mass[0] * (radii[a] ** 2 + radii[b] ** 2) / 5)
+        inertial.find('pose').text = f'0 0 {-radii[2]} 0 0 0'
+
     ET.SubElement(link, 'pose').text = link_pose #POSE
     ET.SubElement(link, 'gravity').text = '1'
     ET.SubElement(link, 'self_collide').text = link_colide # COLLISIONS
@@ -1307,7 +1361,7 @@ world_content = f'''<?xml version="1.0" ?>
 </sdf>
 '''
 world_file_name = f'{world_name}.world'
-world_path = os.path.join(ws_path, 'models_out', case_name, world_file_name)
+world_path = os.path.join(str(args.output_dir.resolve()), case_name, world_file_name)
 with open(world_path, 'w', encoding='utf-8') as f:
     f.write(world_content)
 world_name_ign = case_name + '_ign'
@@ -1369,16 +1423,16 @@ world_content_ignition = f'''<?xml version="1.0" ?>
 </sdf>
 '''
 world_file_name_ignition = f'{world_name_ign}.sdf'
-world_path_ignition = os.path.join(ws_path, 'models_out', case_name, world_file_name_ignition)
+world_path_ignition = os.path.join(str(args.output_dir.resolve()), case_name, world_file_name_ignition)
 with open(world_path_ignition, 'w', encoding='utf-8') as f:
     f.write(world_content_ignition)
 
 print("\n")
-print(f"export GAZEBO_MODEL_PATH={os.path.join(ws_path, 'models_out')}:$GAZEBO_MODEL_PATH")
-print(f"gazebo {os.path.join(ws_path, 'models_out', case_name, world_name)}.world\n")
+print(f"export GAZEBO_MODEL_PATH={str(args.output_dir.resolve())}:$GAZEBO_MODEL_PATH")
+print(f"gazebo {os.path.join(str(args.output_dir.resolve()), case_name, world_name)}.world\n")
 
-model_path = os.path.join(ws_path, 'models_out')
+model_path = str(args.output_dir.resolve())
 print(f'export IGN_GAZEBO_RESOURCE_PATH="{model_path}${{IGN_GAZEBO_RESOURCE_PATH:+:$IGN_GAZEBO_RESOURCE_PATH}}"')
-print(f"ign gazebo {os.path.join(ws_path, 'models_out', case_name, world_name_ign)}.sdf\n")
+print(f"ign gazebo {os.path.join(str(args.output_dir.resolve()), case_name, world_name_ign)}.sdf\n")
 
 
