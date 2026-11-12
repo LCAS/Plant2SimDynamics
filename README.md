@@ -36,6 +36,7 @@ links_min_n = 2          # Minimum number of links per branch
 links_max_n = 6          # Maximun number of links per branch
 inflorescence_min_n = 5  # Minimum number of reproductive branches (flowers-fruits)
 inflorescence_max_n = 8  # Maximun number of reproductive branches (flowers-fruits)
+inflorescence_min_links = 4  # Minimum stem links before an inflorescence branches
 ```
 
 Do not modify the code after that block. When executing the code, four files will be generated inside a folder with the name assigned in case_name: 
@@ -112,3 +113,52 @@ The models folder will continue to be updated.
 
 - **/ag06_7_0/**(only one branch shows dynamics)
 
+
+## Background article
+
+For background on the plant morphology, dynamic model, fracture plug-in, and validation approach, see [Physically Realistic Digital Replica of Strawberry Plants for Robotic Harvesting](docs/physically-realistic-digital-replica-strawberry-plants.md).
+
+## WSL texture rendering diagnostics
+
+Recorded WSLg, OpenGL environment, and texture-rendering diagnostic steps: [WSL texture rendering diagnostics](docs/wsl_texture_rendering_diagnostics.txt).
+
+
+## Blender-generated strawberries
+
+Generate a textured batch, then build a whole plant:
+
+```bash
+python3 generate_blender_strawberries.py --count 15 --seed 42
+python3 str_dyn_gen/str_dyn_gen_beta_3.2.0.py --name blender_plant --seed 42 --strawberry-source blender
+./run_simulation.sh --file str_dyn_gen/models_out/blender_plant/blender_plant_ign.sdf
+```
+
+Generation requires Blender 4.3 (use `--blender /path/to/blender`) and the
+`synt_strawberry_picker` sibling repository with its procedural `.blend` asset.
+Override those locations with `--generator` and `--blend`. The wrapper randomizes
+shape, seed placement, scale, and ripeness, disables built-in leaves, caps each
+berry at 15,000 triangles, and bakes a 2048-pixel diffuse PNG. Use `--max-faces`,
+`--texture-resolution`, and `--yellow-range MIN MAX` to adjust these settings.
+Existing batches require `--overwrite` to replace.
+
+The plant generator defaults to `--strawberry-source auto`: it uses the batch at
+`str_bl_gen/meshes/strawberry_plant/meshes/strawberries` when its manifest exists,
+and otherwise uses the original DAE fruit. `--strawberry-source legacy` explicitly
+selects the original assets. `--strawberry-dir PATH` selects a different baked
+batch; `blender` mode fails clearly if it is missing or invalid.
+
+Generated variants replace ripe fruit. Green fruit retains its original mesh
+unless `--green-strawberry-dir PATH` supplies a separately generated green batch.
+Ripeness is controlled by the supplied batch, not inferred from filenames.
+The existing plant calyx is retained. OBJ bodies are fitted uniformly to the
+plant's fruit size, placed with their top at the stem endpoint, and used for
+matching visual/collision geometry. Their inertia uses an ellipsoid approximation.
+OBJ, MTL, and diffuse textures are copied into each output model; Blender is
+not needed to build plants from an existing batch or to run them in Gazebo.
+Only manifest-listed bodies are sampled, so stale files are ignored.
+
+`--seed` makes plant morphology and fruit selection repeatable. `--output-dir`
+changes the parent directory for model folders. The generator writes `model.sdf`,
+`model.config`, and both Classic and Ignition test worlds as before.
+
+Run integration checks with `python3 -m unittest discover -s tests -v`.

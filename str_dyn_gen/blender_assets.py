@@ -14,17 +14,10 @@ class BerryAsset:
     attachment: tuple
 
     def fit(self, diameter):
-        """Scale the berry and align its mesh pedicel point with the stem endpoint."""
+        """Scale a top-centered berry; its origin already marks the stem point."""
         scale = diameter / max(self.high[i] - self.low[i] for i in (0, 1))
-        # Blender OBJ's minimum-Z pole is the pedicel end; turn the berry
-        # over so its body hangs below the stem.
-        anchor = self.attachment
-        # For a 180-degree X rotation, R(anchor)=(x,-y,-z). Translate
-        # that exact mesh point to the fruit link origin (stem endpoint).
-        offset = (-anchor[0] * scale, anchor[1] * scale,
-                  anchor[2] * scale)
-        pose = ' '.join(map(str, offset)) + ' 3.141593 0 0'
-        return scale, pose
+        return scale, '0 0 -0.029 0 3.141593 0'
+
 
 
 def local_file(root, relative):

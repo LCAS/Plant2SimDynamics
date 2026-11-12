@@ -52,12 +52,14 @@ berry_rng = random.Random(args.seed)
 
 # ESSENTIAL MORPHOLOGICAL PARAMETERS
 # The following parameters can be modified to observe differences in the model.
-branch_min_n = 25           # Minimum number of branches in the plant
-branch_max_n = 30           # Maximun number of branches in the plant
+branch_min_n = 20           # Minimum number of branches in the plant
+branch_max_n = 25           # Maximun number of branches in the plant
 links_min_n = 2             # Minimum number of links per branch
 links_max_n = 6             # Maximun number of links per branch
 inflorescence_min_n = 5     # Minimum number of reproductive branches (flowers-fruits)
 inflorescence_max_n = 8     # Maximun number of reproductive branches (flowers-fruits)
+ripe_fruit_branch_min_n = 3  # Minimum reproductive branches ending in ripe fruit
+inflorescence_min_links = 4  # Minimum stem links before an inflorescence branches
 
 
 
@@ -532,13 +534,31 @@ model = ET.SubElement(sdf, 'model', name= case_name)
 set_link_0()
 
 n_branch = distribution_random(1,0,branch_min_n,branch_max_n)
+n_inflorescence = distribution_random(1,0,inflorescence_min_n,inflorescence_max_n)
+n_leaf = n_branch[0] - n_inflorescence[0]
+if ripe_fruit_branch_min_n < 0 or ripe_fruit_branch_min_n > n_inflorescence[0]:
+    raise ValueError('ripe_fruit_branch_min_n must be between 0 and the generated number of reproductive branches')
+if ripe_fruit_branch_min_n and links_max_n < 6:
+    raise ValueError('links_max_n must be at least 6 to guarantee ripe-fruit branches')
 n_links = distribution_random(n_branch[0],0,links_min_n,links_max_n)
+if inflorescence_min_links < 1:
+    raise ValueError('inflorescence_min_links must be at least 1')
+if links_max_n < inflorescence_min_links + 1:
+    raise ValueError('links_max_n must allow inflorescence_min_links after the reproductive-branch link is removed')
+# Reproductive branches lose one link below; enforce the requested minimum
+# on their final link count so inflorescences do not branch too close to source.
+for index in range(n_leaf, n_branch[0]):
+    n_links[index] = max(n_links[index], inflorescence_min_links + 1)
+# Reproductive branches lose one link below, so set at least N of them to 6+
+# beforehand; they will still have 5+ links and be classified as ripe fruit.
+if ripe_fruit_branch_min_n:
+    ripe_indices = random.sample(range(n_leaf, n_branch[0]), ripe_fruit_branch_min_n)
+    for index in ripe_indices:
+        n_links[index] = max(n_links[index], 6)
 an_branch_pitch = distribution_random_proportional(n_links,links_min_n,links_max_n,decimals,leaf_min_pitch,leaf_max_pitch,0.2)
 an_branch_yaw = distribution_random_adjust_2d(n_links,decimals,-np.pi,np.pi,leaf_margin_yaw)
 an_branch_yaw = distribution_random_adjust_3d(n_links,decimals,-np.pi,np.pi,0.2,0.1)
 
-n_inflorescence = distribution_random(1,0,inflorescence_min_n,inflorescence_max_n)
-n_leaf = n_branch[0] - n_inflorescence[0]
 for e in range(n_leaf, len(n_links)):
     n_links[e] = n_links[e] - 1
 
@@ -888,7 +908,7 @@ terminal_flower = []
 names_terminal_flower = []
 factor_terminal_flower = []
 for e in range(n_leaf, len(n_links)):
-    n_flowers = random.randint(0,3)
+    n_flowers = random.randint(2,4)
 
     more_pitch = random.uniform(0.1, 0.5)
     more_yaw = random.uniform(-0.7, 0.7)
@@ -1185,7 +1205,7 @@ for e in range(0, len(names_terminal_flower)):
         radii = [(berry.high[i] - berry.low[i]) * normalized_scale / 2 for i in range(3)]
         for tag, a, b in (('ixx', 1, 2), ('iyy', 0, 2), ('izz', 0, 1)):
             inertia.find(tag).text = str(mass[0] * (radii[a] ** 2 + radii[b] ** 2) / 5)
-        inertial.find('pose').text = f'0 0 {-radii[2]} 0 0 0'
+        inertial.find('pose').text = f'0 0 {(berry.low[2] + berry.high[2]) * normalized_scale / 2} 0 0 0'
 
     ET.SubElement(link, 'pose').text = link_pose #POSE
     ET.SubElement(link, 'gravity').text = '1'
@@ -1355,7 +1375,7 @@ world_content = f'''<?xml version="1.0" ?>
     <real_time>0 0</real_time>
     <wall_time>0 0</wall_time>
     <iterations>0</iterations>
-    <paused>true</paused>
+    <paused>false</paused>
   </state>
   </world>
 </sdf>

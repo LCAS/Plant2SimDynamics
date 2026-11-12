@@ -79,6 +79,28 @@ def parse_args():
     return args
 
 
+def shift_berry_top_to_origin(output_dir):
+    """Recenter berry OBJ vertices on Z only, placing each mesh's pedicel pole at z=0."""
+    manifest_path = output_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for record in manifest["meshes"]:
+        if record.get("part") == "leaves":
+            continue
+        mesh_path = output_dir / record["file"]
+        lines = mesh_path.read_text(encoding="utf-8").splitlines()
+        vertices = [line.split() for line in lines if line.startswith("v ")]
+        if not vertices:
+            raise ValueError(f"No vertices in generated berry: {mesh_path}")
+        top_z = max(float(fields[3]) for fields in vertices)
+        shifted = []
+        for line in lines:
+            if line.startswith("v "):
+                fields = line.split()
+                fields[3] = f"{float(fields[3]) - top_z:.9g}"
+                line = " ".join(fields)
+            shifted.append(line)
+        mesh_path.write_text("\n".join(shifted) + "\n", encoding="utf-8")
+
 def main():
     args = parse_args()
     rng = random.Random(args.seed)
@@ -109,6 +131,9 @@ def main():
         if args.overwrite:
             command.append("--overwrite")
         subprocess.run(command, check=True)
+
+    # Put the physical top of each generated berry at its OBJ origin on Z.
+    shift_berry_top_to_origin(args.output_dir)
 
     # Verify the same asset contract used by the whole-plant generator.
     assets = load_berries(args.output_dir, args.output_dir)

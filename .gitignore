@@ -49,3 +49,6 @@ qtcreator-*
 
 # Catkin custom files
 CATKIN_IGNORE
+
+# Generated Blender strawberry mesh batch
+/str_bl_gen/meshes/
