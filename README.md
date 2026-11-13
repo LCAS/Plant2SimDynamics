@@ -161,4 +161,71 @@ Only manifest-listed bodies are sampled, so stale files are ignored.
 changes the parent directory for model folders. The generator writes `model.sdf`,
 `model.config`, and both Classic and Ignition test worlds as before.
 
+### Shared meshes with ripeness-specific textures
+
+`str_dyn_gen/berry_ripeness_library.py` provides `generate_berry_variant()` for
+reusing a geometry seed with multiple ripeness textures. Each export runs through
+the original `generate_blender_strawberries.py` wrapper, including its origin
+adjustment. Generate a range with:
+
+```bash
+python3 generate_ripeness_library.py --output-dir str_bl_gen/ripeness_library \
+  --seeds 10 --ripeness-range 40 100 10 --seed 42
+```
+
+The library stores one OBJ and its original material template per seed, plus
+one PNG per ripeness value:
+
+```
+berry_library/
+  meshes/seed1.obj
+  meshes/seed1.mtl
+  ripeness40textures/seed1.png
+  ripeness60textures/seed1.png
+  ripeness80textures/seed1.png
+```
+
+The plant generator imports the library with `--ripeness-library-dir`, retaining
+the original mesh and material definitions while assigning the selected PNG:
+
+```bash
+python3 str_dyn_gen/str_dyn_gen_beta_3.2.0.py --name ripeness_plant --seed 42 \
+  --ripeness-library-dir str_bl_gen/ripeness_library
+```
+
+Each reproductive branch gets its own ripeness interval. By default, the plant
+uses overall bounds 40–70 in steps of 2 and assigns each branch a window 6
+units wide (for example, 48–54). Every ripe berry on that branch is selected
+from its assigned interval. Override the overall bounds with
+`--branch-ripeness-range MIN MAX`, the step with `--branch-ripeness-step N`, or
+the window width with `--branch-ripeness-window N`. `--branch-ripeness 55`
+assigns the one-value interval 55–55 to every branch. The generated model
+records each branch's interval in `branch_ripeness_ranges.json`.
+
+### Let branches settle before self-collision
+
+For Gazebo Classic on Ubuntu 22.04, install the build dependencies and build
+the collision-delay plugin once:
+
+```bash
+sudo apt update
+sudo apt install g++ libgazebo-dev
+cmake -S str_dyn_gen/delayed_self_collision -B str_dyn_gen/delayed_self_collision/build
+cmake --build str_dyn_gen/delayed_self_collision/build
+```
+
+Generate a plant with `--self-collision-delay 3` to suppress contacts among
+plant links for the first three seconds of simulation. Contacts with the plant's
+`link_0` box stay enabled, and the original collision masks are restored after
+the delay. Start the Classic world with `./run_simulation.sh --file
+str_dyn_gen/models_out/PLANT/PLANT_gz.world` so Gazebo finds the plugin. The
+timer advances in simulation time, so starting paused also pauses the timer.
+Branches that overlap when contacts return may receive a sudden contact force.
+
+When a selected texture is missing, the generator uses the shape seed saved
+alongside a shared OBJ to bake that PNG through the original berry wrapper.
+It then imports the new texture without replacing the shared mesh. The range
+generator is also available directly as `str_dyn_gen/branch_ripeness_ranges.py`;
+the plant's lookup logic lives in `str_dyn_gen/branch_berry_selection.py`.
+
 Run integration checks with `python3 -m unittest discover -s tests -v`.

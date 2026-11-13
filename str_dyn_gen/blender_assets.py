@@ -14,7 +14,7 @@ class BerryAsset:
     attachment: tuple
 
     def fit(self, diameter):
-        """Scale a top-centered berry; its origin already marks the stem point."""
+        """Scale a top-centered berry; its origin marks the stem point."""
         scale = diameter / max(self.high[i] - self.low[i] for i in (0, 1))
         return scale, '0 0 -0.029 0 3.141593 0'
 
@@ -96,4 +96,63 @@ def load_berries(directory, destination):
                 texture_target = mtl.parent / 'strawberry_base_color.png'
                 shutil.copy2(base_texture, texture_target)
                 mtl.write_text(content.rstrip() + f'\nmap_Kd {texture_target.name}\n', encoding='utf-8')
+    return assets
+
+
+def load_ripeness_library(directory, destination, ripeness=None):
+    """Load unique meshes paired with every available ripeness texture.
+
+    Library format: ``meshes/<seed>.obj`` and
+    ``ripeness<value>textures/<seed>.png``. Model output gets one lightweight
+    OBJ/MTL/texture directory per pair so each fruit can use its own material.
+    """
+    root, target_root = Path(directory).resolve(), Path(destination).resolve()
+    mesh_root = root / 'meshes'
+    if not mesh_root.is_dir():
+        raise ValueError(f'Missing mesh library directory: {mesh_root}')
+    records = []
+    for texture_dir in sorted(root.glob('ripeness*textures')):
+        if not texture_dir.is_dir():
+            continue
+        if ripeness is not None and texture_dir.name != f'ripeness{ripeness}textures':
+            continue
+        for texture in sorted(texture_dir.glob('*.png')):
+            mesh = mesh_root / f'{texture.stem}.obj'
+            if mesh.is_file():
+                records.append((mesh, texture, texture_dir.name))
+    if not records:
+        raise ValueError(f'No mesh/texture pairs found in ripeness library {root}')
+
+    assets = []
+    for mesh, texture, ripeness in records:
+        pair_dir = target_root / f'{mesh.stem}__{ripeness}'
+        pair_dir.mkdir(parents=True, exist_ok=True)
+        out_obj = pair_dir / f'{mesh.stem}.obj'
+        out_mtl = pair_dir / f'{mesh.stem}.mtl'
+        out_texture = pair_dir / texture.name
+        shutil.copy2(mesh, out_obj)
+        shutil.copy2(texture, out_texture)
+        content = out_obj.read_text(encoding='utf-8')
+        content = '\n'.join(line for line in content.splitlines() if not line.startswith('mtllib '))
+        out_obj.write_text(f'mtllib {out_mtl.name}\n{content}\n', encoding='utf-8')
+        source_mtl = mesh.with_suffix('.mtl')
+        if source_mtl.is_file():
+            # Preserve all materials exported by the original generator. Only
+            # point their diffuse maps at this ripeness variant's PNG.
+            original = source_mtl.read_text(encoding='utf-8').splitlines()
+            material_text = '\n'.join(
+                f'map_Kd {out_texture.name}' if line.startswith('map_Kd ') else line
+                for line in original) + '\n'
+        else:
+            # Compatibility with libraries produced before MTL templates were stored.
+            material_names = [line.split(maxsplit=1)[1].strip() for line in content.splitlines()
+                              if line.startswith('usemtl ')]
+            material = material_names[0] if material_names else 'strawberry'
+            material_text = f'newmtl {material}\nKd 1 1 1\nmap_Kd {out_texture.name}\n'
+        out_mtl.write_text(material_text, encoding='utf-8')
+        # Reuse the existing strict validator/copy logic through a one-record manifest.
+        (pair_dir / 'manifest.json').write_text(json.dumps({'meshes': [
+            {'file': out_obj.name, 'texture': out_texture.name, 'part': 'all'}
+        ]}), encoding='utf-8')
+        assets.extend(load_berries(pair_dir, pair_dir))
     return assets

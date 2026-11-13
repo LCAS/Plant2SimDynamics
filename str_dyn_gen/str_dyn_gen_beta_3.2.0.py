@@ -4,8 +4,11 @@ import numpy as np
 import random
 import os
 import argparse
+import json
 from pathlib import Path
 from blender_assets import load_berries
+from branch_ripeness_ranges import generate_branch_ranges
+from branch_berry_selection import RipenessBerrySelector
 
 
 '''
@@ -35,11 +38,37 @@ parser.add_argument('--strawberry-dir', type=Path,
                     help='textured Blender batch for ripe fruit')
 parser.add_argument('--green-strawberry-dir', type=Path,
                     help='optional separate Blender batch for green fruit')
+parser.add_argument('--ripeness-library-dir', type=Path,
+                    help='optimized shared-mesh library with ripeness-specific texture folders')
+parser.add_argument('--branch-ripeness', type=float,
+                    help='exact ripeness for each reproductive branch; bake missing textures on demand')
+parser.add_argument('--branch-ripeness-range', type=int, nargs=2, metavar=('MIN', 'MAX'),
+                    help='overall ripeness bounds for generated branch ranges (default: 40 70)')
+parser.add_argument('--branch-ripeness-step', type=int, default=2,
+                    help='ripeness increment within each branch range (default: 2)')
+parser.add_argument('--branch-ripeness-window', type=int, default=6,
+                    help='width of each branch range (default: 6)')
+parser.add_argument('--self-collision-delay', type=float, default=0,
+                    help='Gazebo Classic: delay collisions among plant links for N simulation seconds')
 args = parser.parse_args()
+if args.self_collision_delay < 0:
+    parser.error('--self-collision-delay must be nonnegative')
+if args.self_collision_delay > 0 and not (Path(ws_path) / 'delayed_self_collision/build/libdelayed_plant_self_collision.so').is_file():
+    parser.error('missing collision-delay plugin; install g++ and libgazebo-dev, then run '
+                 'cmake -S str_dyn_gen/delayed_self_collision -B str_dyn_gen/delayed_self_collision/build '
+                 'and cmake --build str_dyn_gen/delayed_self_collision/build')
 if not args.name or Path(args.name).name != args.name or args.name in ('.', '..'):
     parser.error('--name must be a single directory name')
 if args.strawberry_source == 'legacy' and args.green_strawberry_dir:
     parser.error('--green-strawberry-dir cannot be used with legacy mode')
+if (args.branch_ripeness is not None or args.branch_ripeness_range) and not args.ripeness_library_dir:
+    parser.error('branch ripeness options require --ripeness-library-dir')
+if args.branch_ripeness is not None and args.branch_ripeness_range:
+    parser.error('choose --branch-ripeness or --branch-ripeness-range')
+if args.branch_ripeness_range and args.branch_ripeness_range[0] > args.branch_ripeness_range[1]:
+    parser.error('branch ripeness range minimum must not exceed maximum')
+if args.branch_ripeness_step < 1 or args.branch_ripeness_window < 0 or args.branch_ripeness_window % args.branch_ripeness_step:
+    parser.error('branch ripeness step must be positive and window must be a nonnegative multiple of step')
 case_name = args.name
 if args.seed is not None:
     random.seed(args.seed)
@@ -98,14 +127,23 @@ path_sdf = os.path.join(str(args.output_dir.resolve()), case_name)
 os.makedirs(path_sdf, exist_ok=True)
 blender_berries = []
 green_blender_berries = []
+ripeness_selector = None
 try:
-    if args.strawberry_source == 'blender' or (args.strawberry_source == 'auto' and
+    if args.ripeness_library_dir:
+        ripeness_selector = RipenessBerrySelector(args.ripeness_library_dir,
+                                                   Path(path_sdf) / 'meshes/blender/ripeness', berry_rng)
+        blender_berries = ripeness_selector.assets
+    elif args.strawberry_source == 'blender' or (args.strawberry_source == 'auto' and
                                               (args.strawberry_dir / 'manifest.json').exists()):
         blender_berries = load_berries(args.strawberry_dir, Path(path_sdf) / 'meshes/blender/ripe')
     if args.green_strawberry_dir:
         green_blender_berries = load_berries(args.green_strawberry_dir, Path(path_sdf) / 'meshes/blender/green')
 except (OSError, ValueError, KeyError, TypeError) as exc:
     parser.error(f'Cannot load Blender strawberries: {exc}')
+
+for asset_pool in (blender_berries, green_blender_berries):
+    berry_rng.shuffle(asset_pool)
+berry_pool_positions = {id(blender_berries): 0, id(green_blender_berries): 0}
 
 branch_visual   = os.path.join(ws_path, 'meshes', 'steams', 'steam_3_mesh.dae')
 visual_mesh_2   = os.path.join(ws_path, 'meshes', 'steams', 'steam_0.003_0.02.dae')
@@ -907,6 +945,15 @@ for e in range(0, n_leaf):
 terminal_flower = []
 names_terminal_flower = []
 factor_terminal_flower = []
+terminal_branch_ids = []
+branch_ranges = (generate_branch_ranges(
+    range(n_leaf, len(n_links)), *(args.branch_ripeness_range or (40, 70)),
+    step=args.branch_ripeness_step, window=args.branch_ripeness_window,
+    rng=berry_rng, exact=args.branch_ripeness) if ripeness_selector else {})
+if branch_ranges:
+    (Path(path_sdf) / 'branch_ripeness_ranges.json').write_text(
+        json.dumps({str(branch): list(bounds) for branch, bounds in branch_ranges.items()}, indent=2) + '\n',
+        encoding='utf-8')
 for e in range(n_leaf, len(n_links)):
     n_flowers = random.randint(2,4)
 
@@ -944,6 +991,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
     if n_flowers == 1:
 
@@ -966,6 +1014,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
 
         n_2 = 2
@@ -987,6 +1036,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
     if n_flowers == 2:
 
@@ -1009,6 +1059,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
         more_pitch = random.uniform(0.1, 0.5)
         more_yaw = random.uniform(0.1, 0.7)
@@ -1032,6 +1083,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
 
         x, y, z  = center_sphere(branch_length/2,(poses_link[e][factor-1][0],poses_link[e][factor-1][1],poses_link[e][factor-1][2]),poses_link[e][factor-1][3],poses_link[e][factor-1][4] + 1.570796,poses_link[e][factor-1][5])
@@ -1048,6 +1100,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
     if n_flowers == 3:
 
@@ -1070,6 +1123,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
 
 
@@ -1087,6 +1141,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
         
         n_2 = 2
@@ -1111,6 +1166,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
 
         x, y, z  = center_sphere(branch_length/2,(poses_link[e][factor-1][0],poses_link[e][factor-1][1],poses_link[e][factor-1][2]),poses_link[e][factor-1][3],poses_link[e][factor-1][4] + 1.570796,poses_link[e][factor-1][5])
@@ -1127,6 +1183,7 @@ for e in range(n_leaf, len(n_links)):
         terminal_flower.append([x,y,z,poses_inflo[n_2-1][3],poses_inflo[n_2-1][4],poses_inflo[n_2-1][5]])
         names_terminal_flower.append(parent)
         factor_terminal_flower.append(factor)
+        terminal_branch_ids.append(e)
 
 for e in range(0, len(names_terminal_flower)):
     factor = factor_terminal_flower[e]
@@ -1156,8 +1213,18 @@ for e in range(0, len(names_terminal_flower)):
     # Blender bodies are Z-up, tip-down, with an arbitrary source origin.
     # Fit their width to the existing ~0.1 m reference mesh before plant scaling.
     pool = blender_berries if factor >= 5 else green_blender_berries if factor >= 4 else []
+    if factor >= 5 and ripeness_selector:
+        selection = ripeness_selector.select(branch_ranges[terminal_branch_ids[e]],
+                                              args.branch_ripeness_step)
+        berry = selection.asset
+    elif pool:
+        position = berry_pool_positions[id(pool)]
+        if position >= len(pool):
+            berry_rng.shuffle(pool)
+            position = 0
+        berry = pool[position]
+        berry_pool_positions[id(pool)] = position + 1
     if pool:
-        berry = berry_rng.choice(pool)
         normalized_scale, leaf_mesh_pose = berry.fit(0.1 * scale_visual[0])
         leaf_visual = str(berry.path)
         scale_visual = [normalized_scale]
@@ -1351,6 +1418,7 @@ world_content = f'''<?xml version="1.0" ?>
         <real_time_factor>1</real_time_factor>
         <real_time_update_rate>1000</real_time_update_rate>
     </physics>
+    {f'<plugin name="delayed_plant_self_collision" filename="libdelayed_plant_self_collision.so"><model_name>{case_name}</model_name><delay_seconds>{args.self_collision_delay}</delay_seconds></plugin>' if args.self_collision_delay > 0 else ''}
     <include>
       <uri>model://ground_plane</uri>
       <pose>0 0 0 0 0 0</pose>
@@ -1449,7 +1517,11 @@ with open(world_path_ignition, 'w', encoding='utf-8') as f:
 
 print("\n")
 print(f"export GAZEBO_MODEL_PATH={str(args.output_dir.resolve())}:$GAZEBO_MODEL_PATH")
-print(f"gazebo {os.path.join(str(args.output_dir.resolve()), case_name, world_name)}.world\n")
+classic_world = os.path.join(str(args.output_dir.resolve()), case_name, world_name + '.world')
+if args.self_collision_delay > 0:
+    print(f"{Path(ws_path).parent / 'run_simulation.sh'} --file {classic_world}\n")
+else:
+    print(f"gazebo {classic_world}\n")
 
 model_path = str(args.output_dir.resolve())
 print(f'export IGN_GAZEBO_RESOURCE_PATH="{model_path}${{IGN_GAZEBO_RESOURCE_PATH:+:$IGN_GAZEBO_RESOURCE_PATH}}"')

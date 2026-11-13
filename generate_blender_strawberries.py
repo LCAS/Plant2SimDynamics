@@ -48,18 +48,22 @@ def parse_args():
     parser.add_argument("--blend", type=Path, help="source .blend file (uses generator default if omitted)")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT,
                         help="output folder (default: str_bl_gen/.../strawberries)")
-    parser.add_argument("--max-faces", type=int, default=15000,
-                        help="triangle cap per berry (default: 15000)")
+    parser.add_argument("--max-faces", type=int, default=12000,
+                        help="triangle cap per berry (default: 12000)")
     parser.add_argument("--texture-resolution", type=int, default=2048,
                         help="square PNG texture size (default: 2048)")
     parser.add_argument("--yellow-range", type=float, nargs=2, default=(40.0, 100.0),
                         metavar=("MIN", "MAX"), help="yellow-gradient/ripeness range")
+    parser.add_argument("--yellow-values", type=float, nargs="+",
+                        help="bake these ripeness values for one shared shape seed")
     parser.add_argument("--overwrite", action="store_true", help="replace matching existing outputs")
     args = parser.parse_args()
     if args.count < 1:
         parser.error("--count must be at least 1")
     if args.yellow_range[0] > args.yellow_range[1]:
         parser.error("--yellow-range minimum must not exceed maximum")
+    if args.yellow_values is not None and args.count != 1:
+        parser.error("--yellow-values requires --count 1")
     if args.max_faces < 4:
         parser.error("--max-faces must be at least 4")
     if args.texture_resolution < 16:
@@ -105,17 +109,23 @@ def main():
     args = parse_args()
     rng = random.Random(args.seed)
     variants = []
-    for index in range(1, args.count + 1):
-        variants.append({
-            "name": f"berry_{index:04d}",
-            "parameters": {
+    for index in range(1, len(args.yellow_values) + 1 if args.yellow_values else args.count + 1):
+        if args.yellow_values and index > 1:
+            parameters = dict(variants[0]["parameters"])
+            parameters["Material/Down yellow color fac"] = args.yellow_values[index - 1]
+        else:
+            parameters = {
                 "Divots/Seed": rng.randrange(0, 2**31 - 1),
                 "Noise shape/W": round(rng.uniform(0.0, 100.0), 6),
-                "Main/Scale all": round(rng.uniform(0.9, 1.15), 6),
-                "Main/Subdivide": 5,
+                "Main/Scale all": 1.12,
+                "Main/Subdivide": 6,
                 "Leaves/On\\off leaves": False,
-                "Material/Down yellow color fac": round(rng.uniform(*args.yellow_range), 6),
-            },
+                "Material/Down yellow color fac": (args.yellow_values[0] if args.yellow_values
+                                                   else round(rng.uniform(*args.yellow_range), 6)),
+            }
+        variants.append({
+            "name": f"berry_{index:04d}",
+            "parameters": parameters,
         })
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -137,10 +147,10 @@ def main():
 
     # Verify the same asset contract used by the whole-plant generator.
     assets = load_berries(args.output_dir, args.output_dir)
-    if len(assets) != args.count:
-        raise ValueError(f"Expected {args.count} berries, got {len(assets)}")
+    if len(assets) != len(variants):
+        raise ValueError(f"Expected {len(variants)} berries, got {len(assets)}")
 
-    print(f"Generated {args.count} berries in {args.output_dir}")
+    print(f"Generated {len(variants)} berries in {args.output_dir}")
 
 
 if __name__ == "__main__":

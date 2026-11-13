@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from str_dyn_gen.blender_assets import load_berries
+from str_dyn_gen.blender_assets import load_berries, load_ripeness_library
+from generate_ripeness_library import ripeness_values
 
 
 class BlenderIntegration(unittest.TestCase):
@@ -31,7 +32,7 @@ class BlenderIntegration(unittest.TestCase):
         asset, = load_berries(self.batch, self.root / 'copied')
         scale, pose = asset.fit(.04)
         self.assertAlmostEqual(scale, .02)
-        self.assertEqual(list(map(float, pose.split()[:3])), [-.2, -.4, -.64])
+        self.assertEqual(list(map(float, pose.split()[:3])), [0.0, 0.0, -0.029])
         self.assertTrue(asset.path.with_suffix('.png').exists())
 
     def test_missing_texture_rejected(self):
@@ -45,6 +46,26 @@ class BlenderIntegration(unittest.TestCase):
         (self.batch / 'manifest.json').write_text(json.dumps(manifest))
         (self.batch / 'stale.obj').write_text('invalid old output')
         self.assertEqual(len(load_berries(self.batch, self.root / 'copied')), 1)
+
+    def test_optimized_library_pairs_unique_mesh_with_each_texture(self):
+        library = self.root / 'library'
+        (library / 'meshes').mkdir(parents=True)
+        (library / 'meshes' / 'seed1.obj').write_text(
+            'v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\nusemtl berry\nf 1 2 3\n')
+        for ripeness in (40, 60):
+            folder = library / f'ripeness{ripeness}textures'
+            folder.mkdir()
+            (folder / 'seed1.png').write_bytes(b'fixture')
+        assets = load_ripeness_library(library, self.root / 'model_assets')
+        self.assertEqual(len(assets), 2)
+        self.assertEqual(len({asset.path.parent for asset in assets}), 2)
+        self.assertTrue(all(asset.path.is_file() for asset in assets))
+        self.assertTrue(all(asset.path.with_suffix('.mtl').is_file() for asset in assets))
+
+    def test_ripeness_range_generation(self):
+        self.assertEqual(ripeness_values(40, 60, 10), [40, 50, 60])
+        with self.assertRaises(ValueError):
+            ripeness_values(60, 40, 10)
 
     def test_auto_fallback_and_explicit_missing_batch(self):
         command = [sys.executable, str(ROOT / 'str_dyn_gen/str_dyn_gen_beta_3.2.0.py'),
@@ -83,6 +104,26 @@ class BlenderIntegration(unittest.TestCase):
             first = (folder / 'model.sdf').read_bytes()
             subprocess.run(command, check=True, capture_output=True)
             self.assertEqual(first, (folder / 'model.sdf').read_bytes())
+
+    def test_complete_plant_from_ripeness_library(self):
+        library = self.root / 'library'
+        (library / 'meshes').mkdir(parents=True)
+        (library / 'meshes' / 'seed1.obj').write_text(
+            'v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 2\nusemtl berry\nf 1 2 3\n')
+        for ripeness in (40, 60):
+            folder = library / f'ripeness{ripeness}textures'
+            folder.mkdir()
+            (folder / 'seed1.png').write_bytes(b'fixture')
+        command = [sys.executable, str(ROOT / 'str_dyn_gen/str_dyn_gen_beta_3.2.0.py'),
+                   '--name', 'library_plant', '--output-dir', str(self.root), '--seed', '42',
+                   '--ripeness-library-dir', str(library)]
+        subprocess.run(command, check=True, capture_output=True, text=True)
+        tree = ET.parse(self.root / 'library_plant/model.sdf')
+        bodies = [link for link in tree.findall('.//link')
+                  if link.findtext('visual/geometry/mesh/uri', '').endswith('.obj')]
+        self.assertTrue(bodies)
+        self.assertTrue(all('__ripeness' in link.findtext('visual/geometry/mesh/uri')
+                            for link in bodies))
 
 
 if __name__ == '__main__':
