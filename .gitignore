@@ -52,3 +52,8 @@ CATKIN_IGNORE
 
 # Generated Blender strawberry mesh batch
 /str_bl_gen/meshes/
+
+# Generated simulation models, berry libraries, and local logs
+/str_dyn_gen/models_out/
+/str_bl_gen/
+/log/

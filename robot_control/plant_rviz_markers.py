@@ -112,7 +112,7 @@ def main():
     model_pose = sys.argv[2]
     messages, visuals_by_link = _markers(model_sdf, model_pose)
     rclpy.init()
-    node = rclpy.create_node("so101_plant_rviz_markers")
+    node = rclpy.create_node("plant_rviz_markers")
     publisher = node.create_publisher(
         MarkerArray, "/plant_visuals",
         QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE),

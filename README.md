@@ -12,6 +12,9 @@ For a plant, create simulation model considering physical dynamics, part of the 
 
 ### Requirements
 
+See [REQUIREMENTS.md](REQUIREMENTS.md) for setup commands for the
+VX300S plant scene.
+
 To use the dynamic strawberry plant generation script y and the SDF/WORLD files, the following systems must be installed on Ubuntu 22.04:
 - ROS2 humble 0.10.0-1jammy
 - Gazebo Classic, version 11.10.2
@@ -64,6 +67,38 @@ For Gazebo Ignition the commands are as follows (change the necessary parts):
 export IGN_GAZEBO_RESOURCE_PATH="[your_workspace]/str_dyn_gen_3.0.1/models_out${IGN_GAZEBO_RESOURCE_PATH:+:$IGN_GAZEBO_RESOURCE_PATH}"
 ign gazebo [your_workspace]/str_dyn_gen_3.0.1/models_out/model_name/model_name_ign.sdf
 ```
+
+## VX300S robot scene with a strawberry plant
+
+The `vx300s` launcher starts Gazebo Classic, MoveIt, and RViz together. It
+creates a temporary world from a generated plant world, places the plant near
+the robot, and spawns the robot through the Interbotix ROS 2 Humble launch.
+Run these commands from the repository root. The local Interbotix sources and
+dependencies must first be installed using the commands in
+[REQUIREMENTS.md](REQUIREMENTS.md); see
+[`robot_control/VX300S.md`](robot_control/VX300S.md) for setup details. Build
+that overlay once. The helper builds on the Linux filesystem because symlink
+installs on the NTFS project drive can become unreadable after remounting:
+
+```bash
+./robot_control/build_interbotix_overlay.sh
+```
+
+Generate the default plant once, then launch it with the VX300S and CAD
+gripper:
+
+```bash
+python3 str_dyn_gen/str_dyn_gen_beta_3.2.0.py \
+  --name plant_seed42 --output-dir str_dyn_gen/models_out --seed 42 \
+  --strawberry-source legacy
+./robot_control/run_vx300s_plant.sh
+```
+
+The launcher creates its combined world in a temporary directory and
+removes it when stopped. Pass `--prepare-only` to validate the default
+world without launching ROS, or `--plant-world PATH` to select another
+generated Classic world. Stop the launch with Ctrl+C before starting
+another instance.
 
 
 <img src="assets/world_sim.png" alt="example sim" width="690" />

@@ -1,0 +1,42 @@
+{
+  "description": "VX300S CAD inner gripping planes, metres in each finger link frame at zero joint displacement",
+  "source_step": "8 - VXA-300-M_2-NEW.stp",
+  "robot_model": "robot_description",
+  "pinch_classifier": {
+    "max_contact_age": 0.03,
+    "max_pair_skew": 0.02,
+    "max_longitudinal_separation": 0.01,
+    "max_vertical_separation": 0.008,
+    "min_pad_gap": 0.001,
+    "min_stem_side_margin": 0.0003,
+    "max_centerline_distance": 0.004,
+    "min_inward_force": 0.05,
+    "min_force_axis_fraction": 0.5,
+    "max_opening_speed": 0.002,
+    "dwell_seconds": 0.08
+  },
+  "pads": {
+    "left": {
+      "cad_part": "COMPOUND005 (opposite finger)",
+      "mesh_sha256": "c1e2c2873eac9b1b21d3df4a08a1fe9c8ed08ab2d4710a6103068751883fee5b",
+      "link_suffix": "left_finger_link",
+      "x_min": 0.035,
+      "x_max": 0.060,
+      "y_plane": -0.0185,
+      "y_tolerance": 0.0008,
+      "z_min": -0.007,
+      "z_max": 0.007
+    },
+    "right": {
+      "cad_part": "SOLID (blade-side gripping plane)",
+      "mesh_sha256": "13a204b8b8d35734fd9cb2826cbf0c9fe07ba2b60507274ac8cce185791c87ad",
+      "link_suffix": "right_finger_link",
+      "x_min": 0.035,
+      "x_max": 0.060,
+      "y_plane": 0.0185,
+      "y_tolerance": 0.0008,
+      "z_min": -0.007,
+      "z_max": 0.007
+    }
+  }
+}

@@ -19,6 +19,14 @@ OLD_CONTROLLER = '''/vx300s/gripper_controller:
     - left_finger
 '''
 NEW_CONTROLLER = OLD_CONTROLLER + '    - right_finger\n'
+OLD_GRASPING_STATE = '''    <group_state name="Grasping" group="interbotix_gripper">
+        <joint name="left_finger" value="0.021" />
+        <joint name="right_finger" value="-0.021" />
+    </group_state>'''
+NEW_GRASPING_STATE = '''    <group_state name="Grasping" group="interbotix_gripper">
+        <joint name="left_finger" value="0.0165" />
+        <joint name="right_finger" value="-0.0165" />
+    </group_state>'''
 
 
 def _replace_once(path: Path, old: str, new: str) -> bool:
@@ -41,5 +49,8 @@ def ensure_gripper_config(moveit_share: Path) -> bool:
     if not srdf.is_file() or not controller.is_file():
         raise RuntimeError(f"Missing upstream VX300S MoveIt configuration in {moveit_share}")
     changed_srdf = _replace_once(srdf, OLD_GROUP, NEW_GROUP)
+    # This package is only launched by the Gazebo demo. Keep its saved MoveIt
+    # close state aligned with the simulation-only extra inward jaw travel.
+    changed_srdf = _replace_once(srdf, OLD_GRASPING_STATE, NEW_GRASPING_STATE) or changed_srdf
     changed_controller = _replace_once(controller, OLD_CONTROLLER, NEW_CONTROLLER)
     return changed_srdf or changed_controller

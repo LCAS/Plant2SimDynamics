@@ -2,8 +2,12 @@
 """Launch the official Interbotix VX300S MoveIt stack beside a generated plant."""
 
 import argparse
+from collections import Counter
 import fcntl
+import hashlib
+import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -18,8 +22,11 @@ from vx300s_finger_config import ensure_finger_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_WORLD = ROOT / "str_dyn_gen/models_out/so101_ripeness_no_leaf_seed42/so101_ripeness_no_leaf_seed42_gz.world"
+DEFAULT_WORLD = ROOT / "str_dyn_gen/models_out/plant_seed42/plant_seed42_gz.world"
 PLUGIN_DIR = ROOT / "str_dyn_gen/delayed_self_collision/build"
+PAD_PLUGIN_DIR = Path("/tmp/plant2sim-vx300s-pad-contacts-build")
+PAD_PLUGIN_SOURCE = ROOT / "robot_control/vx300s_pad_contacts"
+PAD_REGIONS = ROOT / "robot_control/vx300s_pad_regions.json"
 SESSION_DIR = ROOT / "robot_control/interbotix_ws"
 
 
@@ -35,7 +42,38 @@ def package_share(package):
     return Path(result.stdout.strip()) / "share" / package
 
 
-def prepare_world(source, target, x, y, yaw, show_in_rviz):
+def load_pad_regions():
+    config = json.loads(PAD_REGIONS.read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (ROOT / "robot_control/assets/vx300s_fingers/manifest.json").read_text(encoding="utf-8")
+    )
+    if config["source_step"] != manifest["source_step"]:
+        raise ValueError("Pad regions were defined for a different STEP assembly")
+    for side in ("left", "right"):
+        pad = config["pads"][side]
+        mesh = ROOT / f"robot_control/assets/vx300s_fingers/gripper_finger_cad_{side}.stl"
+        digest = hashlib.sha256(mesh.read_bytes()).hexdigest()
+        if digest != pad["mesh_sha256"] or digest != manifest["fingers"][side]["mesh_sha256"]:
+            raise ValueError(f"{side} pad region does not match the committed finger mesh")
+    return config
+
+
+def harvestable_stem_links(model):
+    """Conservatively identify generated stem boxes with a parent joint."""
+    children = Counter(joint.findtext("child") for joint in model.findall("joint"))
+    stems = [
+        link.get("name") for link in model.findall("link")
+        if children[link.get("name")] == 1
+        and re.fullmatch(r"\d+l\d+(?:f\d+)*", link.get("name", ""))
+        and link.find("collision/geometry/box") is not None
+    ]
+    if not stems:
+        raise ValueError(f"No harvestable generated stem links in {model.get('name')}")
+    return stems
+
+
+def prepare_world(source, target, x, y, yaw, show_in_rviz, pad_contacts=False,
+                  harvest_dynamics=False):
     tree = ET.parse(source)
     world = tree.getroot().find("world")
     if world is None:
@@ -62,6 +100,24 @@ def prepare_world(source, target, x, y, yaw, show_in_rviz):
     if show_in_rviz:
         state = ET.SubElement(world, "plugin", name="gazebo_ros_state", filename="libgazebo_ros_state.so")
         ET.SubElement(state, "update_rate").text = "10"
+    if pad_contacts:
+        config = load_pad_regions()
+        plugin = ET.SubElement(world, "plugin", name="vx300s_pad_contacts",
+                               filename="libvx300s_pad_contacts.so")
+        ET.SubElement(plugin, "robot_model").text = config["robot_model"]
+        for side in ("left", "right"):
+            pad = ET.SubElement(plugin, "pad")
+            ET.SubElement(pad, "side").text = side
+            for key in ("link_suffix", "x_min", "x_max", "y_plane", "y_tolerance",
+                        "z_min", "z_max"):
+                ET.SubElement(pad, key).text = str(config["pads"][side][key])
+        pinch = ET.SubElement(plugin, "pinch")
+        ET.SubElement(pinch, "plant_model").text = plant_name
+        ET.SubElement(pinch, "stem_links").text = " ".join(harvestable_stem_links(model))
+        for key, value in config["pinch_classifier"].items():
+            ET.SubElement(pinch, key).text = str(value)
+        if harvest_dynamics:
+            ET.SubElement(pinch, "harvest_dynamics").text = "true"
     tree.write(target, encoding="utf-8", xml_declaration=True)
     return model_file, " ".join(str(number) for number in pose)
 
@@ -115,6 +171,10 @@ def main():
     parser.add_argument("--plant-yaw", type=float, default=0.0, help="plant yaw in radians")
     parser.add_argument("--no-rviz", action="store_true")
     parser.add_argument("--no-gazebo-gui", action="store_true")
+    parser.add_argument("--pad-contacts", action="store_true",
+                        help="probe contacts on the CAD fingers' inner gripping regions")
+    parser.add_argument("--harvest-dynamics", action="store_true",
+                        help="detach and attach a stem after a valid sustained pinch")
     parser.add_argument("--prepare-only", action="store_true", help="validate and write a preview world, without launching ROS")
     args = parser.parse_args()
     source = args.plant_world.expanduser().resolve()
@@ -124,8 +184,11 @@ def main():
         if not (PLUGIN_DIR / "libdelayed_plant_self_collision.so").is_file():
             parser.error(f"Build the plant collision plugin in {PLUGIN_DIR} first")
 
+    if args.harvest_dynamics:
+        args.pad_contacts = True
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
-    lock_file = (SESSION_DIR / "vx300s.launch.lock").open("a+")
+    lock_name = "vx300s.harvest-demo.lock" if args.harvest_dynamics else "vx300s.launch.lock"
+    lock_file = (SESSION_DIR / lock_name).open("a+")
     try:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -140,7 +203,8 @@ def main():
     def run(directory):
         world_path = directory / "vx300s_plant.world"
         model_file, pose = prepare_world(
-            source, world_path, args.plant_x, args.plant_y, args.plant_yaw, not args.no_rviz
+            source, world_path, args.plant_x, args.plant_y, args.plant_yaw,
+            not args.no_rviz, args.pad_contacts, args.harvest_dynamics
         )
         if args.prepare_only:
             print(f"Prepared {world_path}; plant {model_file} at {pose}")
@@ -151,8 +215,16 @@ def main():
         if ensure_gripper_config(moveit_share):
             print("Corrected VX300S MoveIt gripper group and controller mapping", flush=True)
         description_share = package_share("interbotix_xsarm_descriptions")
-        if ensure_finger_config(description_share):
-            print("Installed VX300S CAD finger assemblies", flush=True)
+        if ensure_finger_config(
+            description_share,
+            show_pad_regions=args.pad_contacts,
+            close_gap=True,
+        ):
+            print("Installed VX300S CAD fingers with zero-gap simulated closure", flush=True)
+        if args.pad_contacts:
+            subprocess.run(["cmake", "-S", str(PAD_PLUGIN_SOURCE), "-B",
+                            str(PAD_PLUGIN_DIR), "-Wno-dev"], check=True)
+            subprocess.run(["cmake", "--build", str(PAD_PLUGIN_DIR), "-j", "2"], check=True)
         rviz_path = directory / "vx300s_plant.rviz"
         if not args.no_rviz:
             prepare_rviz(moveit_share / "rviz/xsarm_moveit.rviz", rviz_path)
@@ -170,7 +242,9 @@ def main():
             filter(None, (str(source.parent.parent), env.get("GAZEBO_MODEL_PATH")))
         ) + os.pathsep
         env["GAZEBO_PLUGIN_PATH"] = os.pathsep.join(
-            filter(None, (str(PLUGIN_DIR), env.get("GAZEBO_PLUGIN_PATH")))
+            filter(None, (str(PLUGIN_DIR),
+                          str(PAD_PLUGIN_DIR) if args.pad_contacts else "",
+                          env.get("GAZEBO_PLUGIN_PATH")))
         )
         # Interbotix's environment hook can replace Gazebo's stock resources.
         # Keep the standard OGRE materials available to gzclient.
@@ -186,7 +260,10 @@ def main():
         ]
         if not args.no_rviz:
             command.append(f"rviz_config_file:={rviz_path}")
-        session_file = SESSION_DIR / "vx300s_session.env"
+        session_file = SESSION_DIR / (
+            f"vx300s_harvest_demo_{os.getpid()}.env" if args.harvest_dynamics
+            else "vx300s_session.env"
+        )
         session_file.write_text(
             f"export ROS_DOMAIN_ID={env['ROS_DOMAIN_ID']}\n"
             f"export GAZEBO_MASTER_URI={env['GAZEBO_MASTER_URI']}\n",
@@ -202,7 +279,7 @@ def main():
         try:
             if not args.no_rviz:
                 markers = subprocess.Popen(
-                    [sys.executable, str(ROOT / "robot_control/so101_plant_rviz_markers.py"),
+                    [sys.executable, str(ROOT / "robot_control/plant_rviz_markers.py"),
                      str(model_file), pose], env=env, start_new_session=True
                 )
             return launch.wait()
